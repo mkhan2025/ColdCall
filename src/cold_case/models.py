@@ -6,10 +6,21 @@ of our logic runs. The MCP SDK also turns these models into JSON Schema, which i
 how Claude learns what shape of data each tool expects.
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import StrEnum
+from typing import Self
+from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, Field
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    Field,
+    computed_field,
+    field_validator,
+    model_validator,
+)
+
+CHICAGO = ZoneInfo("America/Chicago")
 
 
 class HeatingSystem(StrEnum):
@@ -23,36 +34,96 @@ class HeatingSystem(StrEnum):
 class Reading(BaseModel):
     """One temperature reading from the tenant's log."""
 
-    taken_at: datetime = Field(description="When the reading was taken, in Chicago local time.")
-    temp_f: float = Field(description="Indoor temperature in degrees Fahrenheit.")
+    # A UTC offset is required: without one, 1:30 AM on the November "fall back" day
+    # names two different moments an hour apart. Any offset is accepted (an aware
+    # datetime is an exact instant) and converted to Chicago time, because the
+    # ordinance's day/night thresholds depend on Chicago wall-clock time.
+    taken_at: AwareDatetime = Field(
+        description=(
+            "When the reading was taken, including its UTC offset, "
+            "e.g. 2026-11-01T01:30:00-06:00. Stored in Chicago local time."
+        )
+    )
+    # The floor is deliberately loose: cold readings are the evidence, and an unheated
+    # Chicago apartment can drop below freezing. The ceiling catches typos like 680
+    # (meant 68.0) while still allowing a real summer heat-wave reading.
+    temp_f: float = Field(
+        ge=-30,
+        le=120,
+        description="Indoor temperature in degrees Fahrenheit (-30 to 120).",
+    )
 
-    # TODO(Minahil): Decide what counts as invalid input and add validation for it.
-    #   - Should taken_at be required to include a timezone? (Hint: what goes wrong
-    #     around the November daylight saving change if it doesn't?)
-    #   - Should temp_f have a plausible range, e.g. Field(ge=..., le=...)?
-    #     What would a reading of 680 most likely mean?
-    #   Write down your reasoning; it is a good interview story.
+    @field_validator("taken_at")
+    @classmethod
+    def _to_chicago_time(cls, value: datetime) -> datetime:
+        # Store Chicago wall-clock time with a fixed offset (-05:00 or -06:00), not
+        # ZoneInfo: Python compares and subtracts two ZoneInfo datetimes by wall clock,
+        # so the two 1:30 AMs on fall-back night would compare equal.
+        local = value.astimezone(CHICAGO)
+        return local.astimezone(timezone(local.utcoffset()))
 
 
 class ViolationWindow(BaseModel):
-    """A continuous stretch of time where readings were below the legal minimum."""
+    """A continuous stretch of time where readings were below the legal minimum.
 
-    start: datetime = Field(description="Time of the first reading below the minimum.")
-    end: datetime = Field(description="Time of the last reading below the minimum.")
+    The window holds the tenant's actual readings, and everything else (start, end,
+    lowest, count) is calculated from them. So every number a notice letter quotes
+    traces back to a line in the log and can't disagree with it.
+
+    One window has one legal minimum: the rule code should start a new window when
+    the minimum changes (at 8:30 AM and 10:30 PM).
+    """
+
+    readings: list[Reading] = Field(
+        min_length=1,
+        description="The readings below the minimum, oldest first. The letter quotes these.",
+    )
     required_min_f: float = Field(description="The legal minimum that applied, in °F.")
-    lowest_f: float = Field(description="The coldest reading inside this window, in °F.")
-    reading_count: int = Field(description="How many readings fall inside this window.")
 
-    # TODO(Minahil): Is anything missing that the notice letter will need?
-    #   Look at what draft_notice must say, and add only fields that come from
-    #   the tenant's log (the project rule: letters contain only real facts).
+    @field_validator("readings")
+    @classmethod
+    def _sort_oldest_first(cls, readings: list[Reading]) -> list[Reading]:
+        return sorted(readings, key=lambda reading: reading.taken_at)
+
+    @model_validator(mode="after")
+    def _every_reading_is_a_violation(self) -> Self:
+        for reading in self.readings:
+            if reading.temp_f >= self.required_min_f:
+                raise ValueError(
+                    f"Reading at {reading.taken_at} ({reading.temp_f}°F) is not below "
+                    f"the {self.required_min_f}°F minimum, so it can't be in a violation."
+                )
+        return self
+
+    @computed_field(description="Time of the first reading below the minimum.")
+    @property
+    def start(self) -> datetime:
+        return self.readings[0].taken_at
+
+    @computed_field(description="Time of the last reading below the minimum.")
+    @property
+    def end(self) -> datetime:
+        return self.readings[-1].taken_at
+
+    @computed_field(description="The coldest reading inside this window, in °F.")
+    @property
+    def lowest_f(self) -> float:
+        return min(reading.temp_f for reading in self.readings)
+
+    @computed_field(description="How many readings fall inside this window.")
+    @property
+    def reading_count(self) -> int:
+        return len(self.readings)
 
 
 class CheckLogResult(BaseModel):
     """What the check_log tool returns."""
 
-    readings_checked: int
+    readings_checked: int = Field(ge=0, description="How many readings the log contained.")
     readings_out_of_season: int = Field(
-        description="Readings taken outside heat season (15 Sep to 1 Jun), which were skipped."
+        ge=0,
+        description="Readings taken outside heat season (15 Sep to 1 Jun), which were skipped.",
     )
-    violations: list[ViolationWindow]
+    violations: list[ViolationWindow] = Field(
+        description="Stretches of time below the legal minimum, oldest first. Empty if none."
+    )
