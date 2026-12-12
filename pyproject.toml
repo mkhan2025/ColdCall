@@ -1,0 +1,39 @@
+[project]
+name = "cold-case"
+version = "0.1.0"
+description = "Helps Chicago tenants document heat ordinance violations. Not legal advice."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = [
+    "mcp[cli]>=2.3,<3",     # MCP Python SDK (MCPServer); [cli] adds the `mcp` command
+    "pydantic>=2.14,<3",    # typed, validated data models
+    "httpx>=0.29",          # HTTP client for the Chicago Data Portal (Socrata) API
+]
+
+# Tools only developers need. Not installed in the production Docker image.
+[dependency-groups]
+dev = [
+    "pytest>=9.2",
+    "ruff>=0.17",
+]
+
+# How to build the package. Hatchling finds our code in src/cold_case.
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cold_case"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/F: real errors, I: sorted imports, B: common bugs, UP: modern Python syntax
+select = ["E", "F", "I", "B", "UP"]
