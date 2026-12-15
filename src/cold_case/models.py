@@ -127,3 +127,25 @@ class CheckLogResult(BaseModel):
     violations: list[ViolationWindow] = Field(
         description="Stretches of time below the legal minimum, oldest first. Empty if none."
     )
+
+
+# --- Tool inputs and outputs for building_history and draft_notice ------------------
+
+
+class BuildingHistory(BaseModel):
+    """What the building_history tool returns: city records for one address."""
+
+    address: str = Field(description="The address as it was searched.")
+    # No 311 complaints: that data can't tell heat complaints from other ones.
+    # TODO(Minahil): Replace list[dict] with a small BuildingViolation model.
+    violations: list[dict] = Field(description="Building code violations at this address.")
+
+
+class TenantDetails(BaseModel):
+    """Facts the tenant provides for a notice letter. Never made up by Claude."""
+
+    # TODO(Minahil): Decide which fields are optional (unit? a 311 request number?).
+    tenant_name: str = Field(description="The tenant's full name, as it should be signed.")
+    address: str = Field(description="The building's street address.")
+    unit: str = Field(description="The apartment or unit number.")
+    landlord_name: str = Field(description="The landlord's or management company's name.")

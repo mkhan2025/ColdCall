@@ -11,6 +11,10 @@ dependencies = [
     "httpx>=0.29",          # HTTP client for the Chicago Data Portal (Socrata) API
 ]
 
+# `uv run cold-case` starts the MCP server.
+[project.scripts]
+cold-case = "cold_case.server:main"
+
 # Tools only developers need. Not installed in the production Docker image.
 [dependency-groups]
 dev = [
