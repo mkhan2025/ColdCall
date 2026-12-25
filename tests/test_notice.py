@@ -112,3 +112,32 @@ def test_spanish_is_refused_until_it_is_built(tenant):
     cold_night = window(66, ("2026-12-15T23:00:00-06:00", 61))
     with pytest.raises(ValueError, match="Only English"):
         build_notice([cold_night], tenant, language="es")
+
+
+# --- Optional tenant details ----------------------------------------------------------
+
+
+def test_no_landlord_name_says_dear_landlord():
+    # The tenant may not know who owns the building.
+    tenant = TenantDetails(tenant_name="Alex Example", address="1234 W Example Ave")
+    letter = build_notice([window(66, ("2026-12-15T23:00:00-06:00", 61))], tenant)
+
+    assert "Dear Landlord," in letter
+    assert "None" not in letter
+
+
+def test_no_unit_leaves_out_the_unit(tenant):
+    # Single-family homes have no unit number.
+    no_unit = tenant.model_copy(update={"unit": None})
+    letter = build_notice([window(66, ("2026-12-15T23:00:00-06:00", 61))], no_unit)
+
+    assert "Unit" not in letter
+    assert "None" not in letter
+
+
+def test_a_311_request_number_is_cited_only_when_given(tenant):
+    cold_night = window(66, ("2026-12-15T23:00:00-06:00", 61))
+    reported = tenant.model_copy(update={"service_request_number": "SR26-01234567"})
+
+    assert "311 request SR26-01234567" in build_notice([cold_night], reported)
+    assert "311" not in build_notice([cold_night], tenant)

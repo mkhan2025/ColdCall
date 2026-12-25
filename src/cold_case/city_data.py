@@ -7,13 +7,28 @@ is needed; an app token only raises the rate limit.
 This module only fetches records. It never decides what they mean.
 """
 
+from datetime import datetime
+
 import httpx
+
+from cold_case.models import BuildingViolation
 
 BASE_URL = "https://data.cityofchicago.org/resource"
 
 # Checked on the portal, 2026-12-14. We don't use 311 data: it has no heat-specific
 # request type, so heat complaints can't be told apart from other complaints.
 BUILDING_VIOLATIONS_DATASET = "22u3-xenr"  # "Building Violations"
+
+# Violation codes that mean "the apartment wasn't heated enough". Each one was checked
+# on the portal (Dec 2026): its rows cite the heat ordinance, 13-196-410 (now 14X-8-802).
+# We match codes, never words, so "WATER HEATER" violations don't count as heat.
+HEAT_VIOLATION_CODES: frozenset[str] = frozenset(
+    {
+        "CN132016",  # HEAT UNIT ADEQUATELY (13-196-410)
+        "CN100001",  # NO HEAT - RESIDENTIAL (13-196-410)
+        "CN100002",  # INSUFFICIENT HEAT-RESIDENTIAL (13-196-410)
+    }
+)
 
 TIMEOUT_SECONDS: float = 5.0
 MAX_RECORDS: int = 50  # Claude reads every record, so keep this small.
@@ -113,9 +128,37 @@ def fetch_violations(address: str) -> list[dict]:
     building is kept. Heat ones include CN132016 ("HEAT UNIT ADEQUATELY").
     """
     params = {
-        "$select": "violation_date, violation_code, violation_status, violation_description",
+        "$select": (
+            "violation_date, violation_code, violation_status, violation_description, "
+            "inspection_category, violation_ordinance, violation_inspector_comments"
+        ),
         "$where": f"address = {_soql_string(normalize_address(address))}",
         "$order": "violation_date DESC",
         "$limit": str(MAX_RECORDS),
     }
     return _query(BUILDING_VIOLATIONS_DATASET, params)
+
+
+def to_building_violation(row: dict) -> BuildingViolation:
+    """Turn one raw row from the city into a BuildingViolation.
+
+    A raw row looks like:
+        {"violation_date": "2026-12-10T00:00:00.000", "violation_code": "CN132016",
+         "violation_status": "OPEN", "violation_description": "HEAT UNIT ADEQUATELY"}
+    """
+    # A violation without a date is useless as evidence, so a missing date raises
+    # KeyError. Other fields can be missing: we fill "" (or None for comments).
+    violation_date = datetime.fromisoformat(row["violation_date"]).date()
+    violation_code = row.get("violation_code", "")
+    is_heat = violation_code in HEAT_VIOLATION_CODES
+
+    return BuildingViolation(
+        violation_date=violation_date,
+        code=violation_code,
+        status=row.get("violation_status", ""),
+        description=row.get("violation_description", ""),
+        is_heat=is_heat,
+        inspection_category=row.get("inspection_category", ""),
+        ordinance=row.get("violation_ordinance", ""),
+        inspector_comments=row.get("violation_inspector_comments"),
+    )

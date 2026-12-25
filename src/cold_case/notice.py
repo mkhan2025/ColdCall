@@ -15,18 +15,18 @@ TEMPLATE_EN = """\
 Date: ____________
 
 To: {landlord_name}
-From: {tenant_name}, {address}, Unit {unit}
+From: {tenant_name}, {home}
 
 Re: 24-hour notice of inadequate heat
 
 Dear {landlord_name},
 
-I am writing to notify you that my apartment at {address}, Unit {unit}, has not been
-heated to the minimum temperatures required by the Chicago Heat Ordinance. My
-temperature log shows the following:
+I am writing to notify you that my home at {home} has not been heated to the minimum
+temperatures required by the Chicago Heat Ordinance. My temperature log shows the
+following:
 
 {violation_lines}
-
+{report_line}
 Please restore adequate heat within 24 hours of receiving this notice.
 
 Sincerely,
@@ -48,12 +48,21 @@ def build_notice(
 
     violation_lines = "\n".join(_describe_window(window) for window in violations)
 
+    # Optional details: leave them out cleanly, so the letter never says "None".
+    home = f"{tenant.address}, Unit {tenant.unit}" if tenant.unit else tenant.address
+    report_line = ""
+    if tenant.service_request_number:
+        report_line = (
+            "\nI have also reported this to the City of Chicago "
+            f"(311 request {tenant.service_request_number}).\n"
+        )
+
     return TEMPLATE_EN.format(
-        landlord_name=tenant.landlord_name,
+        landlord_name=tenant.landlord_name or "Landlord",
         tenant_name=tenant.tenant_name,
-        address=tenant.address,
-        unit=tenant.unit,
+        home=home,
         violation_lines=violation_lines,
+        report_line=report_line,
     )
 
 

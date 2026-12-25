@@ -6,7 +6,7 @@ of our logic runs. The MCP SDK also turns these models into JSON Schema, which i
 how Claude learns what shape of data each tool expects.
 """
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from enum import StrEnum
 from typing import Self
 from zoneinfo import ZoneInfo
@@ -132,20 +132,57 @@ class CheckLogResult(BaseModel):
 # --- Tool inputs and outputs for building_history and draft_notice ------------------
 
 
+class BuildingViolation(BaseModel):
+    """One building code violation from the city's records, trimmed for Claude."""
+
+    # Only fields a tenant or a letter would use: Claude reads every one, for up to 50
+    # rows per lookup. inspection_category "COMPLAINT" means a complaint led to the
+    # inspection, which is strong evidence.
+    violation_date: date = Field(description="The day the inspector recorded it.")
+    code: str = Field(description="The city's violation code, e.g. CN132016.")
+    status: str = Field(description="OPEN, COMPLIED or another city status.")
+    description: str = Field(description="The city's short description of the problem.")
+    is_heat: bool = Field(description="True if this is a heat ordinance violation.")
+    inspection_category: str = Field(
+        description="The city's inspection category, e.g. COMPLAINT or PERIODIC."
+    )
+    ordinance: str = Field(description="The city's ordinance that was violated, e.g. 13-196-410.")
+    inspector_comments: str | None = Field(
+        default=None, description="The inspector's comments about the violation."
+    )
+
+
 class BuildingHistory(BaseModel):
     """What the building_history tool returns: city records for one address."""
 
     address: str = Field(description="The address as it was searched.")
     # No 311 complaints: that data can't tell heat complaints from other ones.
-    # TODO(Minahil): Replace list[dict] with a small BuildingViolation model.
-    violations: list[dict] = Field(description="Building code violations at this address.")
+    violations: list[BuildingViolation] = Field(
+        description="Building code violations at this address."
+    )
 
 
 class TenantDetails(BaseModel):
     """Facts the tenant provides for a notice letter. Never made up by Claude."""
 
-    # TODO(Minahil): Decide which fields are optional (unit? a 311 request number?).
-    tenant_name: str = Field(description="The tenant's full name, as it should be signed.")
-    address: str = Field(description="The building's street address.")
-    unit: str = Field(description="The apartment or unit number.")
-    landlord_name: str = Field(description="The landlord's or management company's name.")
+    # Required: someone has to sign the letter, and it must name the building.
+    # min_length=1 stops an empty string "" from passing as a name or address.
+    tenant_name: str = Field(
+        min_length=1, description="The tenant's full name, as it should be signed."
+    )
+    address: str = Field(min_length=1, description="The building's street address.")
+    # Optional: single-family homes and some two-flats have no unit number.
+    unit: str | None = Field(
+        default=None, description="The apartment or unit number, if the building has units."
+    )
+    # Optional: the tenant may not know it. The letter then says "Dear Landlord".
+    landlord_name: str | None = Field(
+        default=None,
+        description="The landlord's or management company's name. Leave out if unknown.",
+    )
+    # Optional: if the tenant already called 311, citing the request strengthens the
+    # letter. It's a fact the tenant gives, so it fits the facts-only rule.
+    service_request_number: str | None = Field(
+        default=None,
+        description="The 311 request number, if the tenant reported it, e.g. SR26-01234567.",
+    )

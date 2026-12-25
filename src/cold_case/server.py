@@ -12,7 +12,7 @@ from typing import Literal
 from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 
-from cold_case.city_data import fetch_violations
+from cold_case.city_data import fetch_violations, to_building_violation
 from cold_case.models import (
     BuildingHistory,
     CheckLogResult,
@@ -71,7 +71,8 @@ def building_history(address: str) -> BuildingHistory:
         address: Only the street address, without city or ZIP, e.g. "1234 W Example St".
     """
     # If the portal is down, CityDataError's message reaches Claude as a tool error.
-    violations = fetch_violations(address)
+    rows = fetch_violations(address)
+    violations = [to_building_violation(row) for row in rows]
     return BuildingHistory(address=address, violations=violations)
 
 
