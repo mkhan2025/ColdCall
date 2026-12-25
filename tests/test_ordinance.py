@@ -6,6 +6,7 @@ import pytest
 
 from cold_case.models import HeatingSystem, Reading
 from cold_case.ordinance import (
+    MAX_GAP,
     Rule,
     applicable_rule,
     find_violations,
@@ -188,3 +189,25 @@ def test_two_pipe_transition_uses_64_at_all_hours():
     (window,) = find_violations(log, TWO_PIPE).violations
     assert window.required_min_f == 64
     assert window.reading_count == 1
+
+
+def test_a_long_gap_between_cold_readings_splits_the_window():
+    log = [
+        reading("2026-12-15T23:00:00-06:00", 65),
+        reading("2026-12-16T08:00:00-06:00", 63),  # more than 2 hours later, should split
+    ]
+    windows = find_violations(log, STANDARD).violations
+    assert len(windows) == 2
+    assert windows[0].required_min_f == 66
+    assert windows[0].reading_count == 1
+    assert windows[1].required_min_f == 66
+    assert windows[1].reading_count == 1
+
+def test_a_gap_of_exactly_max_gap_keeps_one_window():
+    first = reading("2026-12-15T23:00:00-06:00", 65)
+    second = Reading(taken_at=first.taken_at + MAX_GAP, temp_f=63)
+
+    windows = find_violations([first, second], STANDARD).violations
+
+    assert len(windows) == 1
+    assert windows[0].reading_count == 2

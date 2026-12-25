@@ -12,7 +12,7 @@ Cold Case is not legal advice. Where the sources are unclear, the code takes the
 that never over-claims a violation, and a comment says so.
 """
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from enum import StrEnum
 
 from cold_case.models import (
@@ -55,6 +55,13 @@ TWO_PIPE_FALL_FIRST_DAY: MonthDay = HEAT_SEASON_FIRST_DAY
 TWO_PIPE_FALL_LAST_DAY: MonthDay = (10, 15)
 # Spring: starts on the first May day above 75°F outside, so 1 May at the earliest.
 TWO_PIPE_SPRING_FIRST_DAY: MonthDay = (5, 1)
+
+
+# --- Evidence gaps -------------------------------------------------------------------
+# Longest gap between two cold readings that still counts as one cold stretch.
+# 2 hours: hourly readings with one missed still join, but a letter never claims a
+# long stretch (say 11 PM to 8 AM) that no reading shows.
+MAX_GAP: timedelta = timedelta(hours=2)
 
 
 class Rule(StrEnum):
@@ -152,8 +159,8 @@ def find_violations(readings: list[Reading], heating_system: HeatingSystem) -> C
     the rule changes (e.g. at 10:30 PM), so each window has exactly one minimum. An
     empty log returns no windows. The caller's list is not changed.
 
-    Known limitation: consecutive cold readings join one window however far apart they
-    are, so a long gap with no readings is treated as part of the cold stretch.
+    Cold readings more than MAX_GAP apart start a new window, so a gap with no
+    readings is never counted as part of a cold stretch.
     """
     ordered = sorted(readings, key=lambda r: r.taken_at)
     count = 0
@@ -182,6 +189,10 @@ def find_violations(readings: list[Reading], heating_system: HeatingSystem) -> C
             close_window()
             continue
         if reading.temp_f < required_minimum_f(rule):
+            # Too long since the last cold reading: there's no evidence for the hours
+            # in between, so end the stretch. This reading starts a new one.
+            if current and reading.taken_at - current[-1].taken_at > MAX_GAP:
+                close_window()
             # A new rule means a new minimum, so it starts a new window.
             if rule != current_rule:
                 close_window()
