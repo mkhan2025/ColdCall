@@ -203,6 +203,7 @@ def test_a_long_gap_between_cold_readings_splits_the_window():
     assert windows[1].required_min_f == 66
     assert windows[1].reading_count == 1
 
+
 def test_a_gap_of_exactly_max_gap_keeps_one_window():
     first = reading("2026-12-15T23:00:00-06:00", 65)
     second = Reading(taken_at=first.taken_at + MAX_GAP, temp_f=63)
