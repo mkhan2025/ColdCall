@@ -1,0 +1,21 @@
+name: CI
+
+# When to run: on every push, and on every pull request.
+on: [push, pull_request]
+
+jobs:
+  test:                       # the job's name (you pick it)
+    runs-on: ubuntu-latest    # the machine GitHub runs it on
+    steps:
+      # 1. Download your code onto the machine.
+      - uses: actions/checkout@v7
+      # 2. Install uv (it reads .python-version to pick Python).
+      - uses: astral-sh/setup-uv@v10
+      # 3. Install the dependencies exactly as in uv.lock.
+      - run: uv sync --locked
+      # 4. Check style and common bugs.
+      # 4b. Check formatting (reports only, changes nothing).
+      - run: uv run ruff format --check
+      - run: uv run ruff check
+      # 5. Run the tests.
+      - run: uv run pytest
