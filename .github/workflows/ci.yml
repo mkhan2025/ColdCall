@@ -10,7 +10,7 @@ jobs:
       # 1. Download your code onto the machine.
       - uses: actions/checkout@v7
       # 2. Install uv (it reads .python-version to pick Python).
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
       # 3. Install the dependencies exactly as in uv.lock.
       - run: uv sync --locked
       # 4. Check style and common bugs.
