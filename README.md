@@ -25,12 +25,12 @@ The rules in [`ordinance.py`](src/cold_case/ordinance.py) come from the [Chicago
 
 - Heat season runs from 15 September to 1 June.
 - From 8:30 AM to 10:30 PM, the minimum indoor temperature is 68°F. Overnight it's 66°F.
-- Buildings with two-pipe steam systems get a 64°F minimum at all hours during the transition periods at the start and end of the season.
+- Two-pipe buildings, where one system provides both heating and cooling, get a 64°F minimum at all hours during the transition periods at the start and end of the season. A 2026 amendment ([O2026-0024086](https://chicago.councilmatic.org/legislation/o2026-0024086/)) lengthened those periods.
 
 Where the sources leave room for interpretation, the code picks the reading that never over-claims, and a comment says why:
 
 - **1 June is treated as outside the season.** Counting it could flag a reading the ordinance doesn't cover.
-- **The two-pipe transition is calendar-only** (15 September to 15 October, and 1 May to the end of the season). The ordinance ties it to outdoor temperatures, which Cold Case doesn't have.
+- **The two-pipe transition is calendar-only** (15 September to 31 October, and 1 April to the end of the season). The ordinance can end these periods earlier based on outdoor temperatures, which Cold Case doesn't have, so it always assumes the longest period. That can miss a violation but never invents one.
 - **A gap of more than 2 hours between cold readings starts a new window.** Otherwise readings at 11 PM and 8 AM would become "cold all night" with nothing measured in between. Two hours lets someone who logs about once an hour miss one reading.
 - **Heat violations are matched by code, not by words.** `CN132016`, `CN100001` and `CN100002` cite the heat ordinance. A search for "HEAT" would also match water heater permits.
 
@@ -76,7 +76,7 @@ Restart Claude Desktop, then ask it to check a temperature log.
 ## Tests
 
 ```bash
-uv run pytest          # 78 tests
+uv run pytest          # 80 tests
 uv run ruff check      # lint
 uv run ruff format     # format
 ```
@@ -104,20 +104,6 @@ tests/           One test file per module
 - **The City's data can lag.** A recent inspection may not appear yet.
 - **No outdoor temperatures**, so the two-pipe rule uses the calendar only (see above).
 - `building_history` returns at most 50 violations, because Claude reads every one.
-
-## What I learned
-
-<!-- Minahil: this section is yours. The list below is a starting point. Rewrite it, cut what you don't care about, and add what surprised you. One honest detail beats five bullet points. Delete this comment when done. -->
-
-I came to this as a PHP and JavaScript engineer, new to Python and MCP.
-
-- **MCP**: hosts, clients and servers; tools vs. resources vs. prompts; tool annotations; testing a server in memory with `Client`. Built from the [MCP server tutorial](https://modelcontextprotocol.io/docs/2026-07-28/develop/build-server) and the [Python SDK](https://github.com/modelcontextprotocol/python-sdk).
-- **Python tooling**: [uv](https://docs.astral.sh/uv/), `pyproject.toml`, lockfiles, the src layout, and [ruff](https://docs.astral.sh/ruff/).
-- **Validated data**: [Pydantic models](https://docs.pydantic.dev/latest/concepts/models/), field constraints, validators, and optional fields with safe fallbacks.
-- **Time is hard**: timezone-aware datetimes, why fixed offsets matter for comparisons, and [`timedelta`](https://docs.python.org/3/library/datetime.html#timedelta-objects).
-- **Testing**: Arrange-Act-Assert, [fixtures](https://docs.pytest.org/en/stable/how-to/fixtures.html), [parametrize](https://docs.pytest.org/en/stable/how-to/parametrize.html), [monkeypatch](https://docs.pytest.org/en/stable/how-to/monkeypatch.html), boundary tests, red-then-green, and breaking the code on purpose to check that a test catches it.
-- **Public data**: querying the Chicago Data Portal with [SoQL](https://dev.socrata.com/docs/quseries/), escaping user input so it can't change the query, and finding out that 311 data has no heat category, which is why Cold Case uses building violations instead.
-- **CI**: [GitHub Actions](https://docs.github.com/en/actions/get-started/understand-github-actions), and pinning actions to exact versions so a moved tag can't change what runs.
 
 ## License
 
