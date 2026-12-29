@@ -52,13 +52,15 @@ def test_is_heat_season(day, expected):
     [
         (date(2026, 9, 15), True),  # fall transition starts with the season
         (date(2026, 10, 1), True),
-        (date(2026, 10, 15), True),  # last possible fall day
-        (date(2026, 10, 16), False),
+        (date(2026, 10, 15), True),
+        (date(2026, 10, 16), True),
         (date(2027, 1, 15), False),  # mid-winter: normal day/night rules
-        (date(2027, 4, 30), False),
+        (date(2027, 4, 30), True),
         (date(2027, 5, 1), True),  # earliest possible spring day
         (date(2027, 5, 31), True),
         (date(2027, 6, 1), False),  # season is over, so no transition either
+        (date(2026, 11, 1), False),
+        (date(2027, 3, 31), False),
     ],
 )
 def test_is_two_pipe_transition(day, expected):

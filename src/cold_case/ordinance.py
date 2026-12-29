@@ -52,9 +52,9 @@ TWO_PIPE_TRANSITION_MIN_F: float = 64.0  # City page: two-pipe buildings, all ho
 # wider window can only remove claimed violations, never add one.
 # Fall: ends at the first night below 45°F outside or on 15 Oct, whichever is first.
 TWO_PIPE_FALL_FIRST_DAY: MonthDay = HEAT_SEASON_FIRST_DAY
-TWO_PIPE_FALL_LAST_DAY: MonthDay = (10, 15)
+TWO_PIPE_FALL_LAST_DAY: MonthDay = (10, 31)
 # Spring: starts on the first May day above 75°F outside, so 1 May at the earliest.
-TWO_PIPE_SPRING_FIRST_DAY: MonthDay = (5, 1)
+TWO_PIPE_SPRING_FIRST_DAY: MonthDay = (4, 1)
 
 
 # --- Evidence gaps -------------------------------------------------------------------

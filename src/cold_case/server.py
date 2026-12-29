@@ -53,7 +53,7 @@ def check_log(
     Args:
         readings: Temperature readings, each with a time that includes its UTC offset
             (for example 2026-12-15T23:00:00-06:00) and a temperature in °F.
-        heating_system: "two_pipe" if the building has a two-pipe steam system,
+        heating_system: "two_pipe" if the building has a two-pipe heating and cooling system,
             otherwise "standard". Ask the tenant if you don't know.
     """
     return find_violations(readings, heating_system)
