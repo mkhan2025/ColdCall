@@ -9,6 +9,7 @@ dependencies = [
     "mcp[cli]>=2.3,<3",     # MCP Python SDK (MCPServer); [cli] adds the `mcp` command
     "pydantic>=2.14,<3",    # typed, validated data models
     "httpx>=0.29",          # HTTP client for the Chicago Data Portal (Socrata) API
+    "anthropic>=2.25.0",
 ]
 
 # `uv run cold-case` starts the MCP server.
