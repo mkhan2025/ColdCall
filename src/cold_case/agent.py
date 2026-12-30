@@ -99,9 +99,13 @@ def final_text(response) -> str:
     return "\n".join(b.text for b in response.content if b.type == "text")
 
 
-async def run_agent(user_message: str) -> str:
+async def run_agent(messages: list) -> str:
+    """Run the agent on the conversation so far and return Claude's reply.
+
+    `messages` is updated in place with every turn, Claude's final reply included,
+    so the caller can add the next user message and call this again.
+    """
     client = anthropic.AsyncAnthropic()  # reads ANTHROPIC_API_KEY from the environment
-    messages = [{"role": "user", "content": user_message}]
 
     async with Client(mcp) as session:  # our real server, in memory
         tools = to_claude_tools((await session.list_tools()).tools)
@@ -110,6 +114,8 @@ async def run_agent(user_message: str) -> str:
             response = await ask_claude(client, tools, messages)
             # Claude is done: return its answer.
             if response.stop_reason == "end_turn":
+                # Save Claude's reply so the next turn knows what it said.
+                messages.append({"role": "assistant", "content": response.content})
                 return final_text(response)
             # Any other stop (max_tokens, refusal) can leave half-written tool calls,
             # so never run them.
@@ -131,9 +137,26 @@ async def run_agent(user_message: str) -> str:
     raise RuntimeError(f"Gave up after {MAX_TURNS} turns")
 
 
+async def chat() -> None:
+    """Talk to the agent in the terminal over several turns. Type quit to stop."""
+    messages = []
+    while True:
+        text = input("> ").strip()
+        if text.lower() == "quit":
+            break
+        messages.append({"role": "user", "content": text})
+        reply = await run_agent(messages)
+        print(reply)
+
+
 def main() -> None:
-    message = " ".join(sys.argv[1:]) or SAMPLE_MESSAGE
-    print(anyio.run(run_agent, message))
+    if not sys.argv[1:]:
+        anyio.run(chat)
+        return
+
+    message = " ".join(sys.argv[1:])
+    messages = [{"role": "user", "content": message}]
+    print(anyio.run(run_agent, messages))
 
 
 if __name__ == "__main__":
