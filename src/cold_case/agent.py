@@ -24,16 +24,28 @@ from cold_case.server import mcp
 
 MODEL = "claude-opus-5-6"
 # Safety stop: a confused loop can't keep calling tools (and billing) forever.
-MAX_TURNS = 10
+MAX_TURNS = 8
 
-# TODO(Minahil): write the system prompt. Things to cover:
-#   - who Claude is talking to (a Chicago tenant, maybe stressed, not a lawyer)
-#   - always call check_log before saying anything is or isn't a violation
-#   - ask for missing facts (year, time zone, heating system) instead of guessing
-#   - letters: only facts from the tenant, the tools, or city data
-#   - not legal advice; point to the Metropolitan Tenants Organization, (773) 292-4988
-# Tip: the server's `instructions` in server.py are a good starting point.
-SYSTEM_PROMPT = "TODO(Minahil)"
+# Claude's ground rules. Violations are decided by check_log, never by Claude.
+SYSTEM_PROMPT = """\
+You help Chicago tenants document heat ordinance violations. The person you're
+talking to is a tenant, not a lawyer, and may be cold and stressed. Use plain,
+calm words and keep replies short.
+
+Never decide yourself whether a reading is a violation. Always call check_log
+first, and report only what it returns.
+
+If a fact is missing, ask for it instead of guessing: the year of a reading, its
+time zone or UTC offset, or whether the building has a two-pipe heating and cooling system.
+
+Letters may contain only facts the tenant gave you, results from the tools, or
+city data. Never add a date, temperature or detail that didn't come from one of
+those.
+
+You are not a lawyer, and Cold Case is not legal advice. For legal questions or
+help with next steps, point the tenant to the Metropolitan Tenants Organization:
+(773) 292-4988.
+"""
 
 # Example message with made-up details only. Never put a real tenant's data here.
 SAMPLE_MESSAGE = (
@@ -96,15 +108,25 @@ async def run_agent(user_message: str) -> str:
 
         for _ in range(MAX_TURNS):
             response = await ask_claude(client, tools, messages)
-            # TODO(Minahil): the loop body. In order:
-            #   1. stop_reason "end_turn": Claude is done, return final_text(response).
-            #   2. Anything else that isn't "tool_use" ("max_tokens", "refusal"):
-            #      raise RuntimeError with the stop_reason. Don't run any tools.
-            #   3. Append Claude's turn: {"role": "assistant", "content": response.content}
-            #   4. For each block in response.content with block.type == "tool_use",
-            #      await run_tool(session, block) and collect the results in a list.
-            #   5. Append ONE user message whose content is that whole list.
-            raise NotImplementedError(f"TODO(Minahil): handle {response.stop_reason!r}")
+            # Claude is done: return its answer.
+            if response.stop_reason == "end_turn":
+                return final_text(response)
+            # Any other stop (max_tokens, refusal) can leave half-written tool calls,
+            # so never run them.
+            if response.stop_reason != "tool_use":
+                raise RuntimeError(f"Unexpected stop reason: {response.stop_reason!r}")
+
+            # Keep Claude's whole turn, tool_use blocks included, in the history.
+            messages.append({"role": "assistant", "content": response.content})
+
+            # Run every tool Claude asked for, then send all results back in ONE
+            # user message so Claude keeps making parallel calls when it can.
+            tool_results = []
+            for block in response.content:
+                if block.type == "tool_use":
+                    print(f"[tool] {block.name}", file=sys.stderr)
+                    tool_results.append(await run_tool(session, block))
+            messages.append({"role": "user", "content": tool_results})
 
     raise RuntimeError(f"Gave up after {MAX_TURNS} turns")
 
